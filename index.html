@@ -1,8 +1,8 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Свет 3.2</title>
+<title>Свет</title>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Свет 3.2">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Свет">
 <style>
 :root{color-scheme:light dark;--bg:#eef1f4;--fg:#17202b;--mut:#5d6977;--on:#f5c542;--off:#34435a}
 @media(prefers-color-scheme:dark){:root{--bg:#10161f;--fg:#eef1f4;--mut:#98a4b3;--off:#3b4b66}}
@@ -15,13 +15,16 @@ p{margin:4px 0}small,.mut{color:var(--mut)}
 li{display:flex;justify-content:space-between;padding:7px 0}ul{list-style:none;padding:0;margin:6px 0}
 #warn{white-space:pre-line;border:2px solid #d9822b;border-radius:10px;padding:10px;margin-top:16px}
 button{font:inherit;width:100%;padding:13px;margin:24px 0 10px;border:0;border-radius:10px;background:var(--fg);color:var(--bg)}
+#sw{display:flex;gap:8px;margin-top:8px}#sw button{margin:0;background:transparent;color:var(--fg);border:2px solid var(--mut)}#sw button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 </style></head><body>
-<small>Одесса, группа 3.2</small>
+<small>Одесса</small>
+<div id="sw"><button data-g="3.1">Группа 3.1</button><button data-g="3.2">Группа 3.2</button></div>
 <h1 id="now">Загрузка…</h1><p id="next"></p>
 <div id="warn" hidden></div><div id="days"></div>
 <button id="btn">Обновить</button><small id="info"></small>
 <script>
-const URL_="https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/odesa.json",G="GPV3.2";
+const URL_="https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/odesa.json";
+let G="GPV3.2";try{if(localStorage.getItem("g")==="GPV3.1")G="GPV3.1"}catch(e){}
 const $=i=>document.getElementById(i);
 const day=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv'}).format(d);
 const hm=i=>String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00');
@@ -47,11 +50,14 @@ function render(d,offline){
  $('warn').textContent=warn.join('\n\n');$('warn').hidden=!warn.length;
  $('info').textContent=`График обновлён: ${d.fact.update}. Источник: outage-data-ua (неофициальный). Экстренные отключения идут вне графика.`;
 }
-let last;
+let last,off=false;
+function mark(){document.querySelectorAll('#sw button').forEach(b=>b.setAttribute('aria-pressed','GPV'+b.dataset.g===G))}
+document.querySelectorAll('#sw button').forEach(b=>b.onclick=()=>{G='GPV'+b.dataset.g;try{localStorage.setItem('g',G)}catch(e){}mark();if(last)render(last,off)});
+mark();
 try{last=JSON.parse(localStorage.getItem('d'));if(last)render(last,false)}catch(e){}
 async function load(){
- try{const r=await fetch(URL_+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;last=await r.json();render(last,false);try{localStorage.setItem('d',JSON.stringify(last))}catch(e){}}
- catch(e){if(last)render(last,true);else $('now').textContent='Нет связи. Нажмите «Обновить».'}
+ try{const r=await fetch(URL_+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;last=await r.json();off=false;render(last,false);try{localStorage.setItem('d',JSON.stringify(last))}catch(e){}}
+ catch(e){off=true;if(last)render(last,true);else $('now').textContent='Нет связи. Нажмите «Обновить».'}
 }
 $('btn').onclick=load;load();setInterval(load,3e5);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});

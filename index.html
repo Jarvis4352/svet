@@ -1,0 +1,59 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Свет 3.2</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Свет 3.2">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f4;--fg:#17202b;--mut:#5d6977;--on:#f5c542;--off:#34435a}
+@media(prefers-color-scheme:dark){:root{--bg:#10161f;--fg:#eef1f4;--mut:#98a4b3;--off:#3b4b66}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 24px)}
+h1{font-size:40px;line-height:1.1;margin:18px 0 4px}h2{font-size:18px;margin:28px 0 8px}
+p{margin:4px 0}small,.mut{color:var(--mut)}
+.bar{display:grid;grid-template-columns:repeat(48,1fr);height:44px;border-radius:8px;overflow:hidden}
+.on{background:var(--on)}.off{background:var(--off)}.maybe{background:#a89565}
+.ax{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+li{display:flex;justify-content:space-between;padding:7px 0}ul{list-style:none;padding:0;margin:6px 0}
+#warn{white-space:pre-line;border:2px solid #d9822b;border-radius:10px;padding:10px;margin-top:16px}
+button{font:inherit;width:100%;padding:13px;margin:24px 0 10px;border:0;border-radius:10px;background:var(--fg);color:var(--bg)}
+</style></head><body>
+<small>Одесса, группа 3.2</small>
+<h1 id="now">Загрузка…</h1><p id="next"></p>
+<div id="warn" hidden></div><div id="days"></div>
+<button id="btn">Обновить</button><small id="info"></small>
+<script>
+const URL_="https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/odesa.json",G="GPV3.2";
+const $=i=>document.getElementById(i);
+const day=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv'}).format(d);
+const hm=i=>String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00');
+const NAME={on:'Свет есть',off:'Света нет',maybe:'Возможно отключение'};
+function slots(h){const a=[];for(let i=1;i<=24;i++){const v=h[i],m={yes:['on','on'],no:['off','off'],first:['off','on'],second:['on','off'],mfirst:['maybe','on'],msecond:['on','maybe']}[v]||['maybe','maybe'];a.push(...m)}return a}
+function render(d,offline){
+ const days={};for(const[t,v]of Object.entries(d.fact.data))if(v[G])days[day(t*1000)]=slots(v[G]);
+ const today=day(Date.now()),tom=day(Date.now()+864e5);
+ const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':');
+ const mins=p[0]*60+ +p[1],i=Math.floor(mins/30),t=days[today];
+ if(t){const all=t.concat(days[tom]||[]);let j=i;while(j<all.length&&all[j]==t[i])j++;
+  $('now').textContent=NAME[t[i]];
+  if(j<all.length){const left=j*30-mins;$('next').textContent=`По графику до ${j>=48?'завтра ':''}${hm(j%48)}, ещё ${Math.floor(left/60)} ч ${left%60} мин. Потом: ${NAME[all[j]].toLowerCase()}.`}
+  else $('next').textContent='По графику, до конца опубликованных данных.'}
+ else{$('now').textContent='Нет графика на сегодня';$('next').textContent=''}
+ $('days').innerHTML=[['Сегодня',today],['Завтра',tom]].map(([n,k])=>{const a=days[k];if(!a)return`<h2>${n}</h2><p class="mut">График ещё не опубликован</p>`;
+  let li='';for(let s=0,e=1;e<=48;e++)if(e==48||a[e]!=a[s]){if(a[s]!='on')li+=`<li><span>${hm(s)}–${e==48?'24:00':hm(e)}</span><span class="mut">${NAME[a[s]]}</span></li>`;s=e}
+  return`<h2>${n}</h2><div class="bar">${a.map(x=>`<i class="${x}"></i>`).join('')}</div><div class="ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div><ul>${li||'<li>Отключений по графику нет</li>'}</ul>`}).join('');
+ const warn=[];
+ if(offline)warn.push('Нет связи: показаны сохранённые данные.');
+ if(d.lastUpdateStatus?.ok===false||Date.now()-new Date(d.lastUpdated)>12*36e5)warn.push('Данные могли устареть. Проверьте сайт ДТЭК.');
+ if(d.attention)warn.push(d.attention);
+ $('warn').textContent=warn.join('\n\n');$('warn').hidden=!warn.length;
+ $('info').textContent=`График обновлён: ${d.fact.update}. Источник: outage-data-ua (неофициальный). Экстренные отключения идут вне графика.`;
+}
+let last;
+try{last=JSON.parse(localStorage.getItem('d'));if(last)render(last,false)}catch(e){}
+async function load(){
+ try{const r=await fetch(URL_+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;last=await r.json();render(last,false);try{localStorage.setItem('d',JSON.stringify(last))}catch(e){}}
+ catch(e){if(last)render(last,true);else $('now').textContent='Нет связи. Нажмите «Обновить».'}
+}
+$('btn').onclick=load;load();setInterval(load,3e5);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
